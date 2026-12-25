@@ -1,4 +1,4 @@
-const version='1.4.1'
+const version='1.4.2'
 const prefix='podhod-static-'
 const cacheName=prefix+version
 const assets=['./','./icon.png','./site.webmanifest','./test-workout.json']

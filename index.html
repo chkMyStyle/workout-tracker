@@ -698,7 +698,7 @@ $('preferences').onclick=files
 $('add').onclick=()=>edit(-1)
 render()
 
-const appVersion='1.4.1'
+const appVersion='1.4.2'
 $('appVersion').textContent='· v'+appVersion
 $('updateReady').onclick=()=>location.replace(new URL('./',location.href))
 if('serviceWorker' in navigator&&location.protocol!=='file:'){
