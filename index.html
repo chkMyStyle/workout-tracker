@@ -497,6 +497,12 @@ $('copy').onclick=()=>{
   window.scrollTo(0,0)
  }
 }
+function normalizePastedJSON(source){
+ return source.replace(/"(?:[^"\\\r\n]|\\[^\r\n])*"|“((?:[^”"\\\r\n]|\\[^\r\n])*)”|\\+[ \t]*(?=\r?$)|\\?&(?:#x20|#32|nbsp|#160|#xa0);|[\u00a0\u202f\u200b\ufeff]/gim,(token,quoted)=>{
+  if(token[0]==='"')return token
+  return quoted===undefined?' ':'"'+quoted+'"'
+ })
+}
 function importWorkout(raw){
  $('repChoice')?.remove()
  if(raw.length>2000000)throw Error('Текст слишком большой. Максимум 2 МБ.')
@@ -506,9 +512,9 @@ function importWorkout(raw){
  const source=(blocks[0]?.[1]??raw).trim()
  try{
   try{root=JSON.parse(source)}
-  catch{root=JSON.parse(source.replace(/\\[ \t]*\r?\n/g,'\n').replace(/^([ \t]*)(?:(?:&#x20;|&#32;|&nbsp;)[ \t]*)+/gim,''))}
+  catch{root=JSON.parse(normalizePastedJSON(source))}
  }
- catch{throw Error('Не удалось прочитать JSON. Скопируйте блок кода целиком, без пояснений.')}
+ catch{throw Error('Не удалось прочитать JSON. В ChatGPT нажмите «Копировать код» и вставьте весь блок сюда.')}
  const list=[]
  let missing=false,converted=false
  const invalid='Проверьте формат упражнений по примеру. Нужны название, подходы, повторы и вес либо название и plan/fact.'
@@ -708,7 +714,7 @@ $('clearDay').onclick=()=>{
 }
 render()
 
-const appVersion='1.4.3'
+const appVersion='1.4.4'
 $('appVersion').textContent='· v'+appVersion
 $('updateReady').onclick=()=>location.replace(new URL('./',location.href))
 if('serviceWorker' in navigator&&location.protocol!=='file:'){
