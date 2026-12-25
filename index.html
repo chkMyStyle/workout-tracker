@@ -375,7 +375,7 @@ $('copy').onclick=()=>{
  }
 }
 function files(){
- show('Файлы','<p>Упражнения из JSON добавятся к тренировке за '+shift(0).toLocaleDateString('ru')+'.</p><input hidden type="file" id="file" accept=".json"><button class="primary" id="load">Загрузить тренировку</button><button class="secondary" id="export">Скачать тренировку за день</button><button class="secondary" id="example">Скачать пример для GPT</button><p>Прикрепите пример к запросу и попросите GPT вернуть JSON в том же формате. Вес в файле пишется через точку.</p>')
+ show('Файлы','<p>Упражнения из JSON добавятся к тренировке за '+shift(0).toLocaleDateString('ru')+'.</p><input hidden type="file" id="file" accept=".json"><button class="primary" id="load">Загрузить тренировку</button><button class="secondary" id="export">Скачать тренировку за день</button><a href="./test-workout.json" download="test-workout.json" class="secondary" style="text-align:center;color:inherit;font-weight:650;text-decoration:none;border-radius:12px">Скачать тестовую тренировку</a><button class="secondary" id="example">Скачать пример для GPT</button><p>Прикрепите пример к запросу и попросите GPT вернуть JSON в том же формате. Вес в файле пишется через точку.</p>')
  $('export').disabled=!data().length
  $('export').onclick=()=>download(data(),day)
  $('example').onclick=()=>download(sample,'example')
@@ -394,6 +394,7 @@ $('preferences').onclick=files
 $('add').onclick=()=>edit(-1)
 render()
 </script></body></html>
+
 
 
 
