@@ -185,6 +185,48 @@ textarea {resize:vertical;line-height:1.4}
 .cols label{min-width:0}
 button:hover{filter:brightness(.96)}
 @media(max-width:400px){.line{gap:5px}.labels{font-size:11px}.tools{font-size:13px}}
+dialog,dialog *{box-sizing:border-box;min-width:0}
+dialog{overflow:auto;overscroll-behavior:contain;max-width:calc(100vw - 24px);padding:clamp(14px,4vw,20px)}
+dialog label{display:block;width:100%}
+dialog input[type=date],#target{appearance:none;-webkit-appearance:none;display:block;width:100%;min-width:0;max-width:100%;height:46px;text-align:center;background:white;color:var(--ink)}
+input::-webkit-date-and-time-value{text-align:center;min-height:1.3em}
+#dismiss{flex:none}
+#title{overflow-wrap:anywhere}
+:root{color-scheme:light;--muted:#555f6d}
+button,input,textarea{color:var(--ink)}
+button:disabled{color:#75808d;background:#edf0f3}
+button.primary:disabled{background:#eee;color:#656970}
+button:enabled:active,.secondary:active{box-shadow:inset 0 0 0 2px #dc591c;filter:brightness(.91)}
+input:focus,textarea:focus{outline:2px solid #ca531d;outline-offset:-2px}
+#summary:empty+#guide{display:none}
+#guide{font-size:13px;margin:-7px 2px 12px}
+.stepper input::placeholder{color:#646d78;opacity:1}
+#summary:not(:empty){margin:-4px 2px 14px;font-size:14px;font-weight:600}
+.line{grid-template-columns:48px minmax(0,1.12fr) 64px minmax(0,1fr) 44px;gap:8px}
+.line .plan{padding:0;margin:0;text-align:center;font-weight:650;border-color:#d8dde3}
+.line:not(.done) .stepper:last-of-type input{color:#687381}
+.line.done .plan{background:white}
+#copy:enabled:hover,.tools button:enabled:hover,.stepper button:enabled:hover{background:#ffe1d1;color:#762b0b}
+#copy:enabled:active,.stepper button:enabled:active{background:#ffc5a6}
+#target,#noteDate{display:block;width:100%;max-width:100%;min-width:0}
+#calendar:focus-within{outline:2px solid #ba470e}
+#content>a:active{background:#ffdfce}
+.stepper button:disabled{color:#88919b;background:transparent}
+#cards{grid-template-columns:minmax(0,1fr)}
+@media(max-width:560px){
+ .line{grid-template-columns:20px minmax(0,1.15fr) 42px minmax(0,1fr) 40px;gap:4px}
+ .stepper button{flex-basis:clamp(26px,7.6vw,38px)}
+ .labels span:first-child{font-size:0}
+ .labels span:first-child:after{content:"№";font-size:12px}
+ .labels{font-size:11px}
+ .panel.med{padding-inline:10px}
+}
+@media(max-width:374px){
+ .line{grid-template-columns:16px minmax(0,1.2fr) 35px minmax(0,1fr) 36px;gap:3px}
+ .stepper button{flex-basis:22px}
+ .labels{font-size:10px}
+ .panel.med{padding-inline:6px}
+}
 </style></head><body>
   <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
     <symbol id="settings" viewBox="0 0 24 24"><path d="M3 7h4m6 0h8M3 17h8m6 0h4"/><circle cx="10" cy="7" r="3"/><circle cx="14" cy="17" r="3"/></symbol>
@@ -214,10 +256,10 @@ button:hover{filter:brightness(.96)}
       <button id="next" aria-label="Неделей позже"><svg><use href="#arrow"/></svg></button>
     </nav>
 <div class="row section-title"><h2>Тренировка</h2><span id="total"></span></div>
-<div id="cards"></div>
+<p id="summary"></p><p id="guide">Галочка засчитает план. Если сделали другое количество, измените факт.</p><div id="cards"></div>
 <button class="primary" id="add">＋ Добавить упражнение</button>
 <button class="secondary" id="copy"><svg viewBox="0 0 24 24"><rect x="8" y="8" width="13" height="13" rx="3"/><path d="M15 5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2"/></svg>Копировать на дату</button>
-<footer><svg><use href="#lock"/></svg>Данные хранятся в этом браузере · v1.2</footer></main>
+<footer><svg><use href="#lock"/></svg>Данные хранятся в этом браузере · v1.3</footer></main>
 <dialog id="modal"><div class="row modal-title"><h2 id="title"></h2><button id="dismiss" aria-label="Закрыть">✕</button></div><div id="content"></div></dialog>
 <script>
 const $=id=>document.getElementById(id), key='podhod.preview.1'
@@ -225,7 +267,7 @@ const iso=d=>[d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.ge
 const today=()=>iso(new Date())
 let day=today(), db=null
 const sample=[{"name":"Отжимания","sets":[{"reps":15,"kg":0},{"reps":12,"kg":0}]},{"name":"Жим гантелей","sets":[{"reps":10,"kg":12.5},{"reps":8,"kg":12.5}]}]
-const aiPrompt='Верни только JSON-массив без пояснений. Для каждого упражнения укажи name и массив sets. Каждый элемент sets — один подход. reps — целое число повторений в этом подходе, kg — дополнительный вес числом через точку, без отягощения 0. Если известна только сумма повторений и число подходов, не придумывай разбивку. Используй {"name":"Отжимания","sets":10,"total_reps":145,"kg":0}. Пример точной записи: '+JSON.stringify(sample)
+const aiPrompt='Верни только JSON-массив без пояснений. Для каждого упражнения укажи name и массив sets. Каждый элемент sets — один подход. reps — целое число повторений в этом подходе, kg — дополнительный вес числом через точку, без отягощения 0. Когда есть план и факт, используй для подхода {"plan":19,"reps":20,"kg":0,"done":true}. Повторяющиеся упражнения объединяй по названию с сохранением порядка подходов. Если известна только сумма повторений и число подходов, не придумывай разбивку. Используй {"name":"Отжимания","sets":10,"total_reps":145,"kg":0}. Пример точной записи: '+JSON.stringify(sample)
 const number=v=>Number(String(v).replace(',','.'))
 const fmt=v=>String(v).replace('.',',')
 const valid=(v,int)=>/^\d+([.,]\d+)?$/.test(String(v))&&number(v)<=99999&&(!int||Number.isInteger(number(v))&&number(v)>0)
@@ -237,8 +279,9 @@ function expand(a){
  if(Number.isInteger(sets)&&sets>0&&sets<=100)sets=Array(sets).fill(x)
  if(!Array.isArray(sets)||!sets.length||sets.length>100)throw Error()
  return {name:x.name.trim(),sets:sets.map(s=>{
- if(!valid(s.reps,true)||!valid(s.kg,false))throw Error()
- return {reps:number(s.reps),kg:number(s.kg),done:s.done===true}
+ const plan=s.plan??s.reps??s.fact, reps=s.fact??s.reps??plan
+ if(!valid(plan,true)||!valid(reps,true)||!valid(s.kg,false))throw Error()
+ return {plan:number(plan),reps:number(reps),kg:number(s.kg),done:s.done===true||(s.done==null&&s.fact!=null)}
  })}
  })
 }
@@ -246,6 +289,7 @@ function warning(s){$('error').hidden=false;$('error').textContent=s}
 function save(){try{localStorage.setItem(key,JSON.stringify(db))}catch{warning('Браузер не сохраняет записи. Скачайте файл тренировки.')}}
 try{db=JSON.parse(localStorage.getItem(key))}catch{}
 if(!db)db={}
+for(const items of Object.values(db))for(const x of items)for(const s of x.sets)s.plan??=s.reps
 const data=()=>db[day]??=[]
 function change(){save();render()}
 function shift(n){const d=new Date(day+'T12:00');d.setDate(d.getDate()+n);return d}
@@ -255,6 +299,14 @@ $('date').onchange=e=>{if(e.target.value&&e.target.validity.valid)go(e.target.va
 $('today').onclick=()=>go(today())
 $('prev').onclick=()=>go(iso(shift(-7)))
 $('next').onclick=()=>go(iso(shift(7)))
+function totals(sets){
+ const plan=sets.reduce((n,s)=>n+s.plan,0),fact=sets.reduce((n,s)=>n+(s.done?s.reps:0),0)
+ return 'План '+plan+' · Факт '+fact
+}
+function updateTotals(){
+ $('summary').textContent=data().length?totals(data().flatMap(x=>x.sets))+' повторений':''
+ document.querySelectorAll('.med .last').forEach((p,i)=>{const a=data()[i].sets;p.textContent=a.filter(s=>s.done).length+' из '+a.length+' · '+totals(a)})
+}
 function render(){
  const d=shift(0),now=day===today()
  $('date').value=day;$('today').hidden=now
@@ -272,21 +324,46 @@ function render(){
  const all=data().flatMap(x=>x.sets),count=a=>a.filter(s=>s.done).length
  $('total').textContent=count(all)+' из '+all.length
  $('total').className=all.length&&count(all)==all.length?'complete':''
- $('cards').innerHTML=all.length?'':'<div class="panel" style="text-align:center"><p>На этот день упражнений пока нет</p><button class="plain" onclick="files()">Загрузить или вставить JSON</button></div>'
+ $('cards').innerHTML=all.length?'':'<div class="panel" style="text-align:center"><p>На этот день упражнений пока нет</p><button class="secondary" onclick="pasteNotes()">Вставить текст</button> <button class="plain" onclick="files()">Загрузить JSON</button></div>'
  data().forEach((x,i)=>{
  const el=document.createElement('article'),a=x.sets
  el.className='panel med'+(count(a)==a.length?' complete':'')
- el.innerHTML='<div class="row"><div class="info"><div class="badge"><svg><use href="#bar"/></svg></div><div><h3></h3><p class="last">Подходы · '+count(a)+' из '+a.length+'</p></div></div><button class="plain" aria-label="Изменить упражнение">•••</button></div><progress value="'+count(a)+'" max="'+a.length+'"></progress><div class="line labels"><span>Подход</span><span>Вес, кг</span><span>Повторы</span><span>Готово</span></div>'
+ el.innerHTML='<div class="row"><div class="info"><div class="badge"><svg><use href="#bar"/></svg></div><div><h3></h3><p class="last">Подходы · '+count(a)+' из '+a.length+'</p></div></div><button class="plain" aria-label="Изменить упражнение">•••</button></div><progress value="'+count(a)+'" max="'+a.length+'"></progress><div class="line labels"><span>Подход</span><span>Вес, кг</span><span>План</span><span>Факт</span><span>Готово</span></div>'
  el.querySelector('h3').textContent=x.name
  el.querySelector('button').onclick=()=>edit(i)
  a.forEach((s,j)=>{
  const row=document.createElement('div');row.className='line'+(s.done?' done':'')
- row.innerHTML='<b>'+(j+1)+'</b><input aria-label="Вес, кг" inputmode="decimal"><input aria-label="Повторы" inputmode="numeric"><button class="tick" aria-label="Подход '+(j+1)+' выполнен" aria-pressed="'+s.done+'">'+(s.done?'<svg viewBox="0 0 24 24"><path d="m5 12 5 5 9-10"/></svg>':'')+'</button>'
- row.querySelectorAll('input').forEach((f,n)=>{
+ row.innerHTML='<b>'+(j+1)+'</b><input aria-label="Вес, кг" inputmode="decimal"><input class="plan" aria-label="План повторений" inputmode="numeric"><input aria-label="Факт повторений" inputmode="numeric"><button class="tick" aria-label="Подход '+(j+1)+' выполнен" aria-pressed="'+s.done+'">'+(s.done?'<svg viewBox="0 0 24 24"><path d="m5 12 5 5 9-10"/></svg>':'')+'</button>'
+ const plan=row.querySelector('.plan')
+ plan.value=s.plan
+ plan.onfocus=()=>plan.select()
+ plan.onchange=()=>{
+  if(valid(plan.value,true)){
+   s.plan=number(plan.value)
+   if(!s.done){s.reps=s.plan;row.querySelector('[aria-label="Факт повторений"]').refresh()}
+   updateTotals();save()
+  }else alert('План — целое число от 1.')
+  plan.value=s.plan
+ }
+ row.querySelectorAll('input:not(.plan)').forEach((f,n)=>{
  const k=n?'reps':'kg';f.value=fmt(s[k]);f.onfocus=()=>f.select()
  const group=document.createElement('div')
  group.className='stepper'
  f.replaceWith(group)
+ function record(){
+  if(n&&!s.done){
+   s.done=true
+   row.classList.add('done')
+   const tick=row.querySelector('.tick')
+   tick.setAttribute('aria-pressed','true')
+   tick.innerHTML='<svg viewBox="0 0 24 24"><path d="m5 12 5 5 9-10"/></svg>'
+   el.querySelector('progress').value=count(a)
+   el.classList.toggle('complete',count(a)===a.length)
+   $('total').textContent=count(all)+' из '+all.length
+   $('total').classList.toggle('complete',count(all)===all.length)
+  }
+  updateTotals();save()
+ }
  const buttons=[-1,1].map(delta=>{
   const btn=document.createElement('button')
   btn.textContent=delta<0?'−':'+'
@@ -296,45 +373,48 @@ function render(){
    const next=decimal===undefined?s[k]+delta:Number((Number(whole)+delta)+'.'+decimal)
    if(next<(n?1:0)||next>99999)return
    s[k]=next
+   record()
    syncField()
-   save()
   }
   return btn
  })
  group.append(buttons[0],f,buttons[1])
  function syncField(){
-  f.value=fmt(s[k])
+  f.value=n&&!s.done?'':fmt(s[k])
+  if(n)f.placeholder='—'
   updateLimits(s[k])
  }
+ f.refresh=syncField
  f.oninput=()=>updateLimits(number(f.value))
  function updateLimits(value){
   buttons[0].disabled=value<(n?2:1)
   buttons[1].disabled=value>99998
  }
  f.onchange=()=>{
-  if(valid(f.value,n)){s[k]=number(f.value);save()}
+  if(valid(f.value,n)){s[k]=number(f.value);record()}
   else alert('Проверьте значение. Вес от 0 кг, повторы — целое число от 1.')
   syncField()
  }
  syncField()
  })
- row.querySelector('.tick').onclick=()=>{s.done=!s.done;change()}
+ row.querySelector('.tick').onclick=()=>{s.done=!s.done;if(!s.done)s.reps=s.plan;change()}
  el.append(row)
  })
  const t=document.createElement('div');t.className='row tools'
  t.innerHTML='<button>＋ Подход</button><button>− Последний</button>'
  t.firstChild.disabled=a.length>=100;t.lastChild.disabled=a.length===1
- t.firstChild.onclick=()=>{a.push({...a.at(-1),done:false});change()}
+ t.firstChild.onclick=()=>{a.push({...a.at(-1),reps:a.at(-1).plan,done:false});change()}
  t.lastChild.onclick=()=>{if(!a.at(-1).done||confirm('Удалить выполненный подход?')){a.pop();change()}}
  el.append(t);$('cards').append(el)
  })
+ updateTotals()
 }
 const closeModal=()=>$('modal').close()
 $('dismiss').onclick=closeModal
 function show(title,html){$('title').textContent=title;$('content').innerHTML=html;$('modal').showModal()}
 function edit(i){
  const x=data()[i]
- show(x?'Изменить упражнение':'Новое упражнение','<form id="form"><label>Название<input id="name" required maxlength="150" placeholder="Например, приседания"></label>'+(x?'':'<div class="cols"><label>Подходы<input id="sets" type="number" min="1" max="100" required value="3"></label><label>Повторы<input id="reps" type="number" required min="1" max="99999" value="10"></label><label>Вес, кг<input id="kg" inputmode="decimal" required value="0"></label></div>')+'<button class="primary">Сохранить</button></form>'+(x?'<button class="danger" id="remove">Удалить упражнение</button>':''))
+ show(x?'Изменить упражнение':'Новое упражнение','<form id="form"><label>Название<input id="name" required maxlength="150" placeholder="Например, приседания"></label>'+(x?'':'<div class="cols"><label>Подходы<input id="sets" type="number" min="1" max="100" required value="3"></label><label>План<input id="reps" type="number" required min="1" max="99999" value="10"></label><label>Вес, кг<input id="kg" inputmode="decimal" required value="0"></label></div>')+'<button class="primary">Сохранить</button></form>'+(x?'<button class="danger" id="remove">Удалить упражнение</button>':''))
  $('name').value=x?.name||''
  if(x)$('remove').onclick=()=>{if(confirm('Удалить упражнение со всеми подходами?')){data().splice(i,1);closeModal();change()}}
  $('form').onsubmit=e=>{
@@ -357,7 +437,7 @@ $('copy').onclick=()=>{
  function update(){
   const dest=input.value,occupied=db[dest]?.length
   button.disabled=!input.validity.valid||dest===source
-  $('hint').textContent=dest===source?'Выберите другой день.':(occupied?'На эту дату уже есть тренировка. Копия добавится после записанных упражнений. ':'')+'Вес и повторы сохранятся. В копии все подходы будут без галочек.'
+  $('hint').textContent=dest===source?'Выберите другой день.':(occupied?'На эту дату уже есть тренировка. Копия добавится после записанных упражнений. ':'')+'Сохранятся вес и план. В копии все подходы будут без галочек.'
   button.textContent=occupied&&dest!==source?'Добавить к тренировке':'Копировать'
  }
  input.oninput=input.onchange=update
@@ -367,7 +447,7 @@ $('copy').onclick=()=>{
   update()
   if(button.disabled)return
   const dest=input.value
-  const copy=db[source].map(x=>({...x,sets:x.sets.map(s=>({...s,done:false}))}))
+  const copy=db[source].map(x=>({...x,sets:x.sets.map(s=>({...s,reps:s.plan,done:false}))}))
   db[dest]=[...(db[dest]||[]),...copy]
   closeModal()
   day=dest
@@ -402,7 +482,7 @@ function importWorkout(raw){
    const reps=x.done!==false&&valid(x.fact,true)?x.fact:x.plan??x.reps
    const kg=x.kg??x.weight_kg??x.weight
    if(kg==null)missing=true
-   list.push({name:x.name,sets:1,reps,kg:kg??0,done:x.done===true})
+   list.push({name:x.name,sets:1,plan:x.plan??reps,reps,kg:kg??0,done:x.done===true||(x.done==null&&valid(x.fact,true))})
    return
   }
   const start=list.length
@@ -466,6 +546,74 @@ function importWorkout(raw){
  document.activeElement?.blur()
  box.scrollIntoView({block:'nearest'})
 }
+function parseNotes(raw){
+ if(raw.length>200000)throw Error('Слишком длинная запись.')
+ const groups=new Map(), skipped=[]
+ let date=day,expected=0,rounds=0
+ for(const original of raw.split(/\r?\n/)){
+  let line=original.replace(/&#x20;|&#32;|&nbsp;/gi,' ').replace(/(\d)\s*\*\s*(?=\d)/g,'$1×').replace(/&#128170;|💪|[*\\]/g,'').trim().replace(/^(?:[•–—-]|\d+[.)])\s*/,'')
+  if(line.length>600)throw Error('Разделите текст на строки по одному упражнению.')
+  const checked=/^\[[xх✓]\]|^✅/i.test(line)
+  line=line.replace(/^(?:\[[ xх✓]?\]|✅|☐|☑)\s*/i,'').trim()
+  if(!line)continue
+  const d=line.match(/\b(\d{2})\.(\d{2})\.(\d{4})\b/)
+  if(d){
+   if(groups.size&&date!==d[3]+'-'+d[2]+'-'+d[1])throw Error('Вставьте тренировку за один день.')
+   date=d[3]+'-'+d[2]+'-'+d[1]
+   if(iso(new Date(date+'T12:00'))!==date)throw Error('Проверьте дату в записи.')
+   continue
+  }
+  if(/^круг\s*№?\s*\d+\s*:?$/i.test(line)){rounds++;continue}
+  if(/^план\s*:/i.test(line)){expected=Number(line.match(/(\d+)\s*повт/i)?.[1]||0);continue}
+  if(/^(разминка|отдых|заминка|дата|тренировка|итого)\b/i.test(line)||/^(разминка|отдых|заминка|дата|тренировка|итого)(?:\s|:)/i.test(line))continue
+  if(!/\d/.test(line)){skipped.push(line);continue}
+  const weight=line.match(/(?:\s*(?:[,;/@·—-]\s*)?)(\d+(?:[.,]\d+)?)\s*кг\.?$/i)
+  if(weight)line=line.slice(0,weight.index).trim()
+  const m=line.match(/^(.+?)(?:\s*[:—–-]\s*|\s+)(?:план\s*:?\s*)?(?:(\d+)\s*[xх×*]\s*)?(\d+)(?:\s*повт(?:орений)?\.?)?(?:\s*(?:\/\s*)?(?:факт\s*:?\s*|\/\s*)(\d+))?$/i)
+  if(!m||/\d\s*[xх×]\s*\d/i.test(m[1])){skipped.push(line);continue}
+  const [,name,times,p,f]=m,n=Number(times??1)
+  if(n<1||n>100||!valid(p,true)||f!=null&&!valid(f,true)||name.length>150)throw Error('Проверьте строку «'+line+'». Нужны положительные целые повторы.')
+  const key=name.trim().toLowerCase()
+  if(!groups.has(key))groups.set(key,{name:name.trim(),sets:[]})
+  const a=groups.get(key).sets
+  if(groups.size>100||a.length+n>100)throw Error('Максимум 100 упражнений и 100 подходов на упражнение.')
+  for(let i=0;i<n;i++)a.push({plan:+p,reps:Number(f??p),kg:number(weight?.[1]??0),done:checked||f!=null})
+ }
+ if(!groups.size)throw Error('Не нашёл подходы. Пример строки — Отжимания: 19 / факт 20')
+ const items=expand([...groups.values()])
+ return {items,date,skipped,expected,rounds}
+}
+function pasteNotes(){
+ closeModal()
+ show('Вставить текст','<p>Каждый подход или упражнение с новой строки. Повторяющиеся названия объединятся.</p><textarea id="notes" rows="6" placeholder="Отжимания: 19 / факт 20&#10;Жим гантелей: 3×10, 12,5 кг&#10;Приседания: 15"></textarea><button class="primary" id="review">Проверить тренировку</button><p id="problem" role="alert" hidden style="color:#a12c12"></p><div id="reviewBox" hidden></div>')
+ const field=$('notes'),box=$('reviewBox'),error=$('problem')
+ field.oninput=()=>{box.hidden=true;error.hidden=true}
+ $('review').onclick=()=>{
+  field.blur();field.oninput()
+  try{
+   const {items,date,skipped,expected}=parseNotes(field.value)
+   const sets=items.flatMap(x=>x.sets)
+   box.innerHTML='<label>Дата тренировки<input type="date" id="noteDate" required></label><strong></strong><p style="white-space:pre-line"></p><p id="skip" style="color:#993912;white-space:pre-line"></p><button class="primary" id="saveNotes">Добавить в дневник</button>'
+   box.hidden=false
+   box.style.cssText='display:grid;gap:12px'
+   $('noteDate').value=date
+   box.querySelector('strong').textContent='Подходов '+sets.length+' · '+totals(sets)
+   box.querySelector('p').textContent=items.map(x=>x.name+' × '+x.sets.length+'\n'+totals(x.sets)).join('\n\n')
+   const warnings=[]
+   if(skipped.length)warnings.push('Не войдут в запись:\n'+skipped.join('\n'))
+   if(expected&&expected!==sets.reduce((n,s)=>n+s.plan,0))warnings.push('В заголовке другой план — '+expected+'. Проверьте строки.')
+   $('skip').textContent=warnings.join('\n')
+   $('saveNotes').onclick=()=>{
+    const dest=$('noteDate').value
+    if(!$('noteDate').reportValidity())return
+    if((db[dest]?.length||warnings.length)&&!confirm('Добавить распознанные подходы? Существующие записи сохранятся.'))return
+    day=dest;data().push(...items);closeModal();change();window.scrollTo(0,0)
+   }
+   box.scrollIntoView({block:'start'})
+  }catch(e){error.textContent=e.message||'Проверьте вес и количество повторений.';error.hidden=false}
+ }
+ field.focus()
+}
 function pasteWorkout(){
  closeModal()
  show('Вставить JSON','<p>Скопируйте код из DeepSeek или ChatGPT. Упражнения добавятся за '+shift(0).toLocaleDateString('ru')+'.</p><textarea id="jsonText" aria-label="Текст JSON" rows="7" style="max-height:32dvh" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Вставьте сюда JSON"></textarea><p id="issue" role="alert" style="color:#a12c12" hidden></p><button class="primary" id="applyJSON" disabled>Загрузить тренировку</button>')
@@ -479,7 +627,7 @@ function pasteWorkout(){
 }
 function files(){
 
- show('Файлы','<p>Упражнения из JSON добавятся к тренировке за '+shift(0).toLocaleDateString('ru')+'.</p><input hidden type="file" id="file" accept=".json"><button class="primary" id="load">Загрузить из файла</button><button class="secondary" id="paste">Вставить JSON</button><button class="secondary" id="export">Скачать тренировку за день</button><a href="./test-workout.json" download="test-workout.json" class="secondary" style="text-align:center;color:inherit;font-weight:650;text-decoration:none;border-radius:12px">Скачать тестовую тренировку</a><button class="secondary" id="example">Скачать пример для ИИ</button><button class="secondary" id="promptAI">Скопировать инструкцию для ИИ</button>')
+ show('Файлы','<p>Для JSON выбрана дата '+shift(0).toLocaleDateString('ru')+'.</p><input hidden type="file" id="file" accept=".json"><button class="primary" id="plainText">Вставить обычный текст</button><button class="secondary" id="load">Загрузить из файла</button><button class="secondary" id="paste">Вставить JSON</button><button class="secondary" id="export">Скачать тренировку за день</button><a href="./test-workout.json" download="test-workout.json" class="secondary" style="text-align:center;color:inherit;font-weight:650;text-decoration:none;border-radius:12px">Скачать тестовую тренировку</a><button class="secondary" id="example">Скачать пример для ИИ</button><button class="secondary" id="promptAI">Скопировать инструкцию для ИИ</button>')
  $('promptAI').onclick=async e=>{
   const btn=e.currentTarget
   try{await navigator.clipboard.writeText(aiPrompt);btn.textContent='Инструкция скопирована'}
@@ -489,6 +637,7 @@ function files(){
    btn.replaceWith(field);field.select()
   }
  }
+ $('plainText').onclick=pasteNotes
  $('paste').onclick=pasteWorkout
  $('export').disabled=!data().length
  $('export').onclick=()=>download(data(),day)
