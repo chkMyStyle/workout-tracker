@@ -115,6 +115,7 @@ textarea {resize:vertical;line-height:1.4}
 .edit {justify-content:space-between;text-align:left;overflow-wrap:anywhere}
 .edit::after {content:'›';font-size:20px;color:var(--muted)}
 .danger,#warning,#error {color:#a12c12;background:#fff1eb}
+#clearDay {width:100%;margin-top:9px}
 #warning,#error {margin-top:12px;padding:12px;border-radius:10px}
 #toast {position:fixed;bottom:calc(22px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);padding:12px 18px;background:var(--ink);color:white;border-radius:14px;max-width:90%;width:max-content;overflow-wrap:anywhere;pointer-events:none}
 @media (hover:hover) {
@@ -261,6 +262,7 @@ input:focus,textarea:focus{outline:2px solid #ca531d;outline-offset:-2px}
 <p id="summary"></p><p id="guide">Галочка засчитает план. Если сделали другое количество, измените факт.</p><div id="cards"></div>
 <button class="primary" id="add">＋ Добавить упражнение</button>
 <button class="secondary" id="copy"><svg viewBox="0 0 24 24"><rect x="8" y="8" width="13" height="13" rx="3"/><path d="M15 5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2"/></svg>Копировать на дату</button>
+<button type="button" class="danger" id="clearDay" hidden>Очистить день</button>
 <footer><svg><use href="#lock"/></svg>Данные хранятся в этом браузере <span id="appVersion"></span></footer></main>
 <dialog id="modal"><div class="row modal-title"><h2 id="title"></h2><button id="dismiss" aria-label="Закрыть">✕</button></div><div id="content"></div></dialog>
 <script>
@@ -297,7 +299,8 @@ function save(){
    damagedStorage=null
   }
   localStorage.setItem(key,JSON.stringify(db))
- }catch{warning('Браузер не сохраняет записи. Скачайте файл тренировки.')}
+  return true
+ }catch{warning('Браузер не сохраняет записи. Скачайте файл тренировки.');return false}
 }
 function loadDiary(){
  let raw
@@ -359,7 +362,7 @@ function render(){
  if(db[k]?.length)b.className='marked'
  b.onclick=()=>go(k);$('week').append(b)
  }
- $("copy").hidden=!data().length
+ $("copy").hidden=$('clearDay').hidden=!data().length
  const all=data().flatMap(x=>x.sets),count=a=>a.filter(s=>s.done).length
  $('total').textContent=count(all)+' из '+all.length
  $('total').className=all.length&&count(all)==all.length?'complete':''
@@ -696,9 +699,16 @@ function files(){
 }
 $('preferences').onclick=files
 $('add').onclick=()=>edit(-1)
+$('clearDay').onclick=()=>{
+ const items=data()
+ if(!items.length||!confirm('Удалить все упражнения и подходы за '+shift(0).toLocaleDateString('ru')+'? Это действие нельзя отменить.'))return
+ delete db[day]
+ if(save())render()
+ else db[day]=items
+}
 render()
 
-const appVersion='1.4.2'
+const appVersion='1.4.3'
 $('appVersion').textContent='· v'+appVersion
 $('updateReady').onclick=()=>location.replace(new URL('./',location.href))
 if('serviceWorker' in navigator&&location.protocol!=='file:'){
