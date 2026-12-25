@@ -243,6 +243,7 @@ input:focus,textarea:focus{outline:2px solid #ca531d;outline-offset:-2px}
   </div></header>
   <main class="shell">
     <div id="error" role="alert" hidden></div>
+    <button type="button" id="updateReady" class="primary" hidden>Обновить приложение</button>
     <div class="row heading">
       <div><h1 id="heading">Сегодня</h1><p id="subtitle"></p></div>
       <div class="row actions">
@@ -279,6 +280,7 @@ function expand(a){
  if(Number.isInteger(sets)&&sets>0&&sets<=100)sets=Array(sets).fill(x)
  if(!Array.isArray(sets)||!sets.length||sets.length>100)throw Error()
  return {name:x.name.trim(),sets:sets.map(s=>{
+  if(s.done===true&&s.fact==null&&s.reps==null)throw Error()
  const plan=s.plan??s.reps??s.fact, reps=s.fact??s.reps??plan
  if(!valid(plan,true)||!valid(reps,true)||!valid(s.kg,false))throw Error()
  return {plan:number(plan),reps:number(reps),kg:number(s.kg),done:s.done===true||(s.done==null&&s.fact!=null)}
@@ -286,10 +288,46 @@ function expand(a){
  })
 }
 function warning(s){$('error').hidden=false;$('error').textContent=s}
-function save(){try{localStorage.setItem(key,JSON.stringify(db))}catch{warning('Браузер не сохраняет записи. Скачайте файл тренировки.')}}
-try{db=JSON.parse(localStorage.getItem(key))}catch{}
-if(!db)db={}
-for(const items of Object.values(db))for(const x of items)for(const s of x.sets)s.plan??=s.reps
+let damagedStorage=null
+function save(){
+ try{
+  if(damagedStorage!==null){
+   localStorage.setItem(key+'.recovery.'+Date.now(),damagedStorage)
+   damagedStorage=null
+  }
+  localStorage.setItem(key,JSON.stringify(db))
+ }catch{warning('Браузер не сохраняет записи. Скачайте файл тренировки.')}
+}
+function loadDiary(){
+ let raw
+ try{raw=localStorage.getItem(key)}
+ catch{warning('Браузер не дал прочитать сохранённые записи.');return {}}
+ if(raw===null)return {}
+ const diary={}
+ let damaged=false
+ try{
+  const stored=JSON.parse(raw)
+  if(!stored||typeof stored!=='object'||Array.isArray(stored))throw Error()
+  for(const [date,items] of Object.entries(stored)){
+   if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||iso(new Date(date+'T12:00'))!==date||!Array.isArray(items)){
+    damaged=true;continue
+   }
+   diary[date]=[]
+   for(const item of items){
+    try{
+     if(!Array.isArray(item?.sets))throw Error()
+     diary[date].push(expand([item])[0])
+    }catch{damaged=true}
+   }
+  }
+ }catch{damaged=true}
+ if(damaged){
+  damagedStorage=raw
+  warning('Часть записей не удалось прочитать. Доступные тренировки открыты. При сохранении исходные данные останутся в резервной копии браузера.')
+ }
+ return diary
+}
+db=loadDiary()
 const data=()=>db[day]??=[]
 function change(){save();render()}
 function shift(n){const d=new Date(day+'T12:00');d.setDate(d.getDate()+n);return d}
@@ -479,7 +517,10 @@ function importWorkout(raw){
   if('name' in x && ('sets' in x||'plan' in x||'fact' in x||'reps' in x)){
    if('sets' in x){list.push(x);return}
    converted=true
-   const reps=x.done!==false&&valid(x.fact,true)?x.fact:x.plan??x.reps
+    if((x.fact!=null&&!valid(x.fact,true))||(x.done===true&&x.fact==null&&x.reps==null)){
+     throw Error('«'+x.name+'»: укажите фактические повторы целым числом от 1 до 99999.')
+    }
+    const reps=x.done===false?(x.plan??x.reps):(x.fact??x.reps??x.plan)
    const kg=x.kg??x.weight_kg??x.weight
    if(kg==null)missing=true
    list.push({name:x.name,sets:1,plan:x.plan??reps,reps,kg:kg??0,done:x.done===true||(x.done==null&&valid(x.fact,true))})
@@ -628,6 +669,11 @@ function pasteWorkout(){
 function files(){
 
  show('Файлы','<p>Для JSON выбрана дата '+shift(0).toLocaleDateString('ru')+'.</p><input hidden type="file" id="file" accept=".json"><button class="primary" id="plainText">Вставить обычный текст</button><button class="secondary" id="load">Загрузить из файла</button><button class="secondary" id="paste">Вставить JSON</button><button class="secondary" id="export">Скачать тренировку за день</button><a href="./test-workout.json" download="test-workout.json" class="secondary" style="text-align:center;color:inherit;font-weight:650;text-decoration:none;border-radius:12px">Скачать тестовую тренировку</a><button class="secondary" id="example">Скачать пример для ИИ</button><button class="secondary" id="promptAI">Скопировать инструкцию для ИИ</button>')
+ const update=document.createElement('button')
+ update.className='secondary'
+ update.textContent='Обновить приложение'
+ update.onclick=reloadApp
+ $('content').append(update)
  $('promptAI').onclick=async e=>{
   const btn=e.currentTarget
   try{await navigator.clipboard.writeText(aiPrompt);btn.textContent='Инструкция скопирована'}
@@ -655,4 +701,30 @@ function files(){
 $('preferences').onclick=files
 $('add').onclick=()=>edit(-1)
 render()
+
+const appVersion='1.4.0'
+function reloadApp(){
+ if(!navigator.onLine){
+  alert('Подключитесь к интернету, чтобы обновить приложение.')
+  return
+ }
+ location.reload()
+}
+$('updateReady').onclick=reloadApp
+if('serviceWorker' in navigator&&location.protocol!=='file:'){
+ const workers=navigator.serviceWorker
+ const checkVersion=()=>workers.controller?.postMessage('get-version')
+ workers.addEventListener('message',event=>{
+  if(event.source===workers.controller&&event.data?.type==='podhod-version'){
+   $('updateReady').hidden=event.data.version===appVersion
+  }
+ })
+ workers.addEventListener('controllerchange',checkVersion)
+ workers.register('./sw.js',{updateViaCache:'none'}).then(registration=>{
+  checkVersion()
+  document.addEventListener('visibilitychange',()=>{
+   if(!document.hidden&&navigator.onLine)registration.update().catch(()=>{})
+  })
+ }).catch(()=>{})
+}
 </script></body></html>
