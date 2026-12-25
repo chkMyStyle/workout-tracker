@@ -1,4 +1,4 @@
-const version='1.4.0'
+const version='1.4.1'
 const prefix='podhod-static-'
 const cacheName=prefix+version
 const assets=['./','./icon.png','./site.webmanifest','./test-workout.json']
@@ -30,9 +30,7 @@ self.addEventListener('fetch',event=>{
  if(request.method!=='GET')return
  const url=new URL(request.url)
  if(request.mode==='navigate'&&pages.has(url.origin+url.pathname)){
-  event.respondWith(fetch(request,{cache:'no-store'}).catch(async()=>(
-   await (await caches.open(cacheName)).match(offlinePage)||Response.error()
-  )))
+  event.respondWith(caches.open(cacheName).then(async cache=>await cache.match(offlinePage)||fetch(request)))
  }else if(cachedAssets.has(url.href)){
   event.respondWith(caches.open(cacheName).then(async cache=>await cache.match(request)||fetch(request)))
  }
