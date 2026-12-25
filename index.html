@@ -271,7 +271,7 @@ const iso=d=>[d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.ge
 const today=()=>iso(new Date())
 let day=today(), db=null
 const sample=[{"name":"Отжимания","sets":[{"reps":15,"kg":0},{"reps":12,"kg":0}]},{"name":"Жим гантелей","sets":[{"reps":10,"kg":12.5},{"reps":8,"kg":12.5}]}]
-const aiPrompt='Верни только JSON-массив без пояснений. Для каждого упражнения укажи name и массив sets. Каждый элемент sets — один подход. reps — целое число повторений в этом подходе, kg — дополнительный вес числом через точку, без отягощения 0. Когда есть план и факт, используй для подхода {"plan":19,"reps":20,"kg":0,"done":true}. Повторяющиеся упражнения объединяй по названию с сохранением порядка подходов. Если известна только сумма повторений и число подходов, не придумывай разбивку. Используй {"name":"Отжимания","sets":10,"total_reps":145,"kg":0}. Пример точной записи: '+JSON.stringify(sample)
+const jsonInstructions='Формат тренировки: JSON-массив упражнений. name — название, sets — список подходов. Для подхода укажите reps (повторы) и kg (дополнительный вес, 0 без отягощения). План и факт: {"plan":19,"reps":20,"kg":0,"done":true}. Если известна только сумма повторов: {"name":"Отжимания","sets":10,"total_reps":145,"kg":0}. Пример: '+JSON.stringify(sample)
 const number=v=>Number(String(v).replace(',','.'))
 const fmt=v=>String(v).replace('.',',')
 const valid=(v,int)=>/^\d+([.,]\d+)?$/.test(String(v))&&number(v)<=99999&&(!int||Number.isInteger(number(v))&&number(v)>0)
@@ -498,10 +498,17 @@ $('copy').onclick=()=>{
  }
 }
 function normalizePastedJSON(source){
- return source.replace(/"(?:[^"\\\r\n]|\\[^\r\n])*"|“((?:[^”"\\\r\n]|\\[^\r\n])*)”|\\+[ \t]*(?=\r?$)|\\?&(?:#x20|#32|nbsp|#160|#xa0);|[\u00a0\u202f\u200b\ufeff]/gim,(token,quoted)=>{
-  if(token[0]==='"')return token
-  return quoted===undefined?' ':'"'+quoted+'"'
+ return source.replace(/("(?:[^"\\\r\n]|\\[^\r\n])*")|[“”]((?:[^"“”\\\r\n]|\\[^\r\n])*)[“”"]|\\+[ \t]*(?=\r?$)|\\*&(?:#x20|#32|nbsp|#160|#xa0);|(\\+)([\[\]])|[\u00a0\u202f\u200b\ufeff]/gim,(token,plain,quoted,escape,bracket)=>{
+  return plain??bracket??(quoted===undefined?' ':'"'+quoted+'"')
  })
+}
+function restoreSetArrays(source){
+ // Some copied JSON loses the square brackets around a list of flat set objects.
+ const string='"(?:[^"\\\\]|\\\\.)*"'
+ const set='\\{(?:'+string+'|[^{}\\[\\]"])*\\}'
+ const list=set+'(?:\\s*,\\s*'+set+')*'
+ const pattern=new RegExp('("sets"\\s*:\\s*)('+list+')\\s*(?=[,}])|'+string,'g')
+ return source.replace(pattern,(text,key,sets)=>key?key+'['+sets+']':text)
 }
 function importWorkout(raw){
  $('repChoice')?.remove()
@@ -512,9 +519,13 @@ function importWorkout(raw){
  const source=(blocks[0]?.[1]??raw).trim()
  try{
   try{root=JSON.parse(source)}
-  catch{root=JSON.parse(normalizePastedJSON(source))}
+  catch{
+   const normalized=normalizePastedJSON(source)
+   try{root=JSON.parse(normalized)}
+   catch{root=JSON.parse(restoreSetArrays(normalized))}
+  }
  }
- catch{throw Error('Не удалось прочитать JSON. В ChatGPT нажмите «Копировать код» и вставьте весь блок сюда.')}
+ catch{throw Error('Не удалось прочитать JSON. Вставьте текст тренировки целиком, со скобками.')}
  const list=[]
  let missing=false,converted=false
  const invalid='Проверьте формат упражнений по примеру. Нужны название, подходы, повторы и вес либо название и plan/fact.'
@@ -636,7 +647,7 @@ function parseNotes(raw){
 }
 function pasteNotes(){
  closeModal()
- show('Вставить текст','<p>Каждый подход или упражнение с новой строки. Повторяющиеся названия объединятся.</p><textarea id="notes" rows="6" placeholder="Отжимания: 19 / факт 20&#10;Жим гантелей: 3×10, 12,5 кг&#10;Приседания: 15"></textarea><button class="primary" id="review">Проверить тренировку</button><p id="problem" role="alert" hidden style="color:#a12c12"></p><div id="reviewBox" hidden></div>')
+ show('Вставить текст','<p>Вставьте заметки о тренировке. Каждое упражнение или подход — с новой строки.</p><textarea id="notes" rows="6" placeholder="Отжимания: 19 / факт 20&#10;Жим гантелей: 3×10, 12,5 кг&#10;Приседания: 15"></textarea><button class="primary" id="review">Проверить тренировку</button><p id="problem" role="alert" hidden style="color:#a12c12"></p><div id="reviewBox" hidden></div>')
  const field=$('notes'),box=$('reviewBox'),error=$('problem')
  field.oninput=()=>{box.hidden=true;error.hidden=true}
  $('review').onclick=()=>{
@@ -667,7 +678,7 @@ function pasteNotes(){
 }
 function pasteWorkout(){
  closeModal()
- show('Вставить JSON','<p>Скопируйте код из DeepSeek или ChatGPT. Упражнения добавятся за '+shift(0).toLocaleDateString('ru')+'.</p><textarea id="jsonText" aria-label="Текст JSON" rows="7" style="max-height:32dvh" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Вставьте сюда JSON"></textarea><p id="issue" role="alert" style="color:#a12c12" hidden></p><button class="primary" id="applyJSON" disabled>Загрузить тренировку</button>')
+ show('Вставить JSON','<p>Вставьте JSON тренировки. Дата: '+shift(0).toLocaleDateString('ru')+'.</p><textarea id="jsonText" aria-label="Текст JSON" rows="7" style="max-height:32dvh" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Вставьте сюда JSON"></textarea><p id="issue" role="alert" style="color:#a12c12" hidden></p><button class="primary" id="applyJSON" disabled>Загрузить тренировку</button>')
  const field=$('jsonText')
  field.oninput=()=>{$('repChoice')?.remove();$('issue').hidden=true;$('applyJSON').disabled=!field.value.trim()}
  $('applyJSON').onclick=()=>{
@@ -678,13 +689,13 @@ function pasteWorkout(){
 }
 function files(){
 
- show('Файлы','<p>Для JSON выбрана дата '+shift(0).toLocaleDateString('ru')+'.</p><input hidden type="file" id="file" accept=".json"><button class="primary" id="plainText">Вставить обычный текст</button><button class="secondary" id="load">Загрузить из файла</button><button class="secondary" id="paste">Вставить JSON</button><button class="secondary" id="export">Скачать тренировку за день</button><a href="./test-workout.json" download="test-workout.json" class="secondary" style="text-align:center;color:inherit;font-weight:650;text-decoration:none;border-radius:12px">Скачать тестовую тренировку</a><button class="secondary" id="example">Скачать пример для ИИ</button><button class="secondary" id="promptAI">Скопировать инструкцию для ИИ</button>')
- $('promptAI').onclick=async e=>{
+ show('Файлы','<p>Дата тренировки: '+shift(0).toLocaleDateString('ru')+'.</p><input hidden type="file" id="file" accept=".json"><button class="primary" id="plainText">Вставить текст</button><button class="secondary" id="load">Загрузить из файла</button><button class="secondary" id="paste">Вставить JSON</button><button class="secondary" id="export">Скачать тренировку за день</button><a href="./test-workout.json" download="test-workout.json" class="secondary" style="text-align:center;color:inherit;font-weight:650;text-decoration:none;border-radius:12px">Скачать тестовую тренировку</a><button class="secondary" id="example">Скачать пример JSON</button><button class="secondary" id="copyFormat">Скопировать описание формата</button>')
+ $('copyFormat').onclick=async e=>{
   const btn=e.currentTarget
-  try{await navigator.clipboard.writeText(aiPrompt);btn.textContent='Инструкция скопирована'}
+  try{await navigator.clipboard.writeText(jsonInstructions);btn.textContent='Описание скопировано'}
   catch{
    const field=document.createElement('textarea')
-   field.readOnly=true;field.value=aiPrompt;field.rows=6
+   field.readOnly=true;field.value=jsonInstructions;field.rows=6
    btn.replaceWith(field);field.select()
   }
  }
@@ -714,7 +725,7 @@ $('clearDay').onclick=()=>{
 }
 render()
 
-const appVersion='1.4.4'
+const appVersion='1.4.5'
 $('appVersion').textContent='· v'+appVersion
 $('updateReady').onclick=()=>location.replace(new URL('./',location.href))
 if('serviceWorker' in navigator&&location.protocol!=='file:'){
