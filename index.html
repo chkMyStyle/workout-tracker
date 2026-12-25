@@ -217,7 +217,7 @@ button:hover{filter:brightness(.96)}
 <div id="cards"></div>
 <button class="primary" id="add">＋ Добавить упражнение</button>
 <button class="secondary" id="copy"><svg viewBox="0 0 24 24"><rect x="8" y="8" width="13" height="13" rx="3"/><path d="M15 5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2"/></svg>Копировать на дату</button>
-<footer><svg><use href="#lock"/></svg>Данные хранятся в этом браузере · v1.0</footer></main>
+<footer><svg><use href="#lock"/></svg>Данные хранятся в этом браузере · v1.1</footer></main>
 <dialog id="modal"><div class="row modal-title"><h2 id="title"></h2><button id="dismiss" aria-label="Закрыть">✕</button></div><div id="content"></div></dialog>
 <script>
 const $=id=>document.getElementById(id), key='podhod.preview.1'
@@ -271,7 +271,7 @@ function render(){
  const all=data().flatMap(x=>x.sets),count=a=>a.filter(s=>s.done).length
  $('total').textContent=count(all)+' из '+all.length
  $('total').className=all.length&&count(all)==all.length?'complete':''
- $('cards').innerHTML=all.length?'':'<div class="panel" style="text-align:center"><p>На этот день упражнений пока нет</p><button class="plain" onclick="files()">Загрузить из файла</button></div>'
+ $('cards').innerHTML=all.length?'':'<div class="panel" style="text-align:center"><p>На этот день упражнений пока нет</p><button class="plain" onclick="files()">Загрузить или вставить JSON</button></div>'
  data().forEach((x,i)=>{
  const el=document.createElement('article'),a=x.sets
  el.className='panel med'+(count(a)==a.length?' complete':'')
@@ -374,8 +374,63 @@ $('copy').onclick=()=>{
   window.scrollTo(0,0)
  }
 }
+function importWorkout(raw){
+ if(raw.length>2000000)throw Error('Текст слишком большой. Максимум 2 МБ.')
+ const blocks=[...raw.matchAll(/```(?:json)?\s*([\s\S]*?)```/gi)]
+ if(blocks.length>1)throw Error('Скопируйте только один блок JSON.')
+ let root
+ try{root=JSON.parse((blocks[0]?.[1]??raw).trim())}
+ catch{throw Error('Не удалось прочитать JSON. Скопируйте блок кода целиком, без пояснений.')}
+ const list=[]
+ let missing=false,converted=false
+ const invalid='Проверьте формат упражнений по примеру. Нужны название, подходы, повторы и вес либо название и plan/fact.'
+ function read(x,depth=0){
+  if(depth>16||list.length>=100||!x||typeof x!=='object')throw Error(invalid)
+  if(Array.isArray(x)){
+   for(const item of x)read(item,depth+1)
+   return
+  }
+  if('name' in x && ('sets' in x||'plan' in x||'fact' in x||'reps' in x)){
+   if('sets' in x){list.push(x);return}
+   converted=true
+   const reps=x.done!==false&&valid(x.fact,true)?x.fact:x.plan??x.reps
+   const kg=x.kg??x.weight_kg??x.weight
+   if(kg==null)missing=true
+   list.push({name:x.name,sets:1,reps,kg:kg??0,done:x.done===true})
+   return
+  }
+  const start=list.length
+  for(const [key,value] of Object.entries(x)){
+   if(key==='summary'||!value||typeof value!=='object')continue
+   read(value,depth+1)
+  }
+  if(start===list.length)throw Error(invalid)
+ }
+ read(root)
+ let a
+ try{a=expand(list)}catch{throw Error(invalid)}
+ const preview=a.map(x=>x.name+' · '+x.sets.length+' подх.').join('\n')
+ const note=(converted?'Для отдельных записей взяты фактические повторы, если они больше нуля и подход не помечен невыполненным. Иначе использован план. Итоги не импортируются.\n':'')+(missing?'Где вес не указан, будет 0 кг.\n':'')
+ if(!confirm('Добавить к тренировке за '+shift(0).toLocaleDateString('ru')+'?\n'+note+'\n'+preview))return
+ data().push(...a)
+ closeModal()
+ change()
+}
+function pasteWorkout(){
+ closeModal()
+ show('Вставить JSON','<p>Скопируйте код из DeepSeek или ChatGPT. Упражнения добавятся за '+shift(0).toLocaleDateString('ru')+'.</p><textarea id="jsonText" aria-label="Текст JSON" rows="7" style="max-height:32dvh" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Вставьте сюда JSON"></textarea><p id="issue" role="alert" style="color:#a12c12" hidden></p><button class="primary" id="applyJSON" disabled>Загрузить тренировку</button>')
+ const field=$('jsonText')
+ field.oninput=()=>{$('issue').hidden=true;$('applyJSON').disabled=!field.value.trim()}
+ $('applyJSON').onclick=()=>{
+  try{importWorkout(field.value)}
+  catch(e){$('issue').hidden=false;$('issue').textContent=e.message}
+ }
+ field.focus()
+}
 function files(){
- show('Файлы','<p>Упражнения из JSON добавятся к тренировке за '+shift(0).toLocaleDateString('ru')+'.</p><input hidden type="file" id="file" accept=".json"><button class="primary" id="load">Загрузить тренировку</button><button class="secondary" id="export">Скачать тренировку за день</button><a href="./test-workout.json" download="test-workout.json" class="secondary" style="text-align:center;color:inherit;font-weight:650;text-decoration:none;border-radius:12px">Скачать тестовую тренировку</a><button class="secondary" id="example">Скачать пример для GPT</button><p>Прикрепите пример к запросу и попросите GPT вернуть JSON в том же формате. Вес в файле пишется через точку.</p>')
+
+ show('Файлы','<p>Упражнения из JSON добавятся к тренировке за '+shift(0).toLocaleDateString('ru')+'.</p><input hidden type="file" id="file" accept=".json"><button class="primary" id="load">Загрузить из файла</button><button class="secondary" id="paste">Вставить JSON</button><button class="secondary" id="export">Скачать тренировку за день</button><a href="./test-workout.json" download="test-workout.json" class="secondary" style="text-align:center;color:inherit;font-weight:650;text-decoration:none;border-radius:12px">Скачать тестовую тренировку</a><button class="secondary" id="example">Скачать пример для ИИ</button><p>Попросите ИИ вернуть JSON по примеру. Скопируйте блок кода и выберите «Вставить JSON».</p>')
+ $('paste').onclick=pasteWorkout
  $('export').disabled=!data().length
  $('export').onclick=()=>download(data(),day)
  $('example').onclick=()=>download(sample,'example')
@@ -385,18 +440,11 @@ function files(){
  e.target.value=''
  try{
  if(file.size>2000000)throw Error()
- const a=expand(JSON.parse(await file.text()))
- if(confirm('Добавить упражнений — '+a.length+'?\n'+a.map(x=>x.name).join('\n'))){data().push(...a);closeModal();change()}
- }catch{alert('Не удалось загрузить тренировку. Проверьте JSON по примеру.')}
+ importWorkout(await file.text())
+ }catch(e){alert(e.message||"Не удалось загрузить файл. Проверьте JSON.")}
  }
 }
 $('preferences').onclick=files
 $('add').onclick=()=>edit(-1)
 render()
 </script></body></html>
-
-
-
-
-
-
