@@ -217,14 +217,15 @@ button:hover{filter:brightness(.96)}
 <div id="cards"></div>
 <button class="primary" id="add">＋ Добавить упражнение</button>
 <button class="secondary" id="copy"><svg viewBox="0 0 24 24"><rect x="8" y="8" width="13" height="13" rx="3"/><path d="M15 5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2"/></svg>Копировать на дату</button>
-<footer><svg><use href="#lock"/></svg>Данные хранятся в этом браузере · v1.1</footer></main>
+<footer><svg><use href="#lock"/></svg>Данные хранятся в этом браузере · v1.2</footer></main>
 <dialog id="modal"><div class="row modal-title"><h2 id="title"></h2><button id="dismiss" aria-label="Закрыть">✕</button></div><div id="content"></div></dialog>
 <script>
 const $=id=>document.getElementById(id), key='podhod.preview.1'
 const iso=d=>[d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-')
 const today=()=>iso(new Date())
 let day=today(), db=null
-const sample=[{"name":"Жим гантелей лёжа","sets":3,"reps":10,"kg":12.5},{"name":"Тяга верхнего блока","sets":3,"reps":12,"kg":35},{"name":"Разведение гантелей в стороны","sets":2,"reps":15,"kg":5}]
+const sample=[{"name":"Отжимания","sets":[{"reps":15,"kg":0},{"reps":12,"kg":0}]},{"name":"Жим гантелей","sets":[{"reps":10,"kg":12.5},{"reps":8,"kg":12.5}]}]
+const aiPrompt='Верни только JSON-массив без пояснений. Для каждого упражнения укажи name и массив sets. Каждый элемент sets — один подход. reps — целое число повторений в этом подходе, kg — дополнительный вес числом через точку, без отягощения 0. Если известна только сумма повторений и число подходов, не придумывай разбивку. Используй {"name":"Отжимания","sets":10,"total_reps":145,"kg":0}. Пример точной записи: '+JSON.stringify(sample)
 const number=v=>Number(String(v).replace(',','.'))
 const fmt=v=>String(v).replace('.',',')
 const valid=(v,int)=>/^\d+([.,]\d+)?$/.test(String(v))&&number(v)<=99999&&(!int||Number.isInteger(number(v))&&number(v)>0)
@@ -375,11 +376,16 @@ $('copy').onclick=()=>{
  }
 }
 function importWorkout(raw){
+ $('repChoice')?.remove()
  if(raw.length>2000000)throw Error('Текст слишком большой. Максимум 2 МБ.')
  const blocks=[...raw.matchAll(/```(?:json)?\s*([\s\S]*?)```/gi)]
  if(blocks.length>1)throw Error('Скопируйте только один блок JSON.')
  let root
- try{root=JSON.parse((blocks[0]?.[1]??raw).trim())}
+ const source=(blocks[0]?.[1]??raw).trim()
+ try{
+  try{root=JSON.parse(source)}
+  catch{root=JSON.parse(source.replace(/\\[ \t]*\r?\n/g,'\n').replace(/^([ \t]*)(?:(?:&#x20;|&#32;|&nbsp;)[ \t]*)+/gim,''))}
+ }
  catch{throw Error('Не удалось прочитать JSON. Скопируйте блок кода целиком, без пояснений.')}
  const list=[]
  let missing=false,converted=false
@@ -407,20 +413,64 @@ function importWorkout(raw){
   if(start===list.length)throw Error(invalid)
  }
  read(root)
- let a
- try{a=expand(list)}catch{throw Error(invalid)}
- const preview=a.map(x=>x.name+' · '+x.sets.length+' подх.').join('\n')
- const note=(converted?'Для отдельных записей взяты фактические повторы, если они больше нуля и подход не помечен невыполненным. Иначе использован план. Итоги не импортируются.\n':'')+(missing?'Где вес не указан, будет 0 кг.\n':'')
- if(!confirm('Добавить к тренировке за '+shift(0).toLocaleDateString('ru')+'?\n'+note+'\n'+preview))return
- data().push(...a)
- closeModal()
- change()
+ const ambiguous=[]
+ function weight(s,parent){
+  const kg=s.kg??s.weight_kg??s.weight??parent?.kg
+  if(kg==null)missing=true
+  s.kg=kg??0
+ }
+ for(const x of list){
+  if(Array.isArray(x.sets)){
+   if('total_reps' in x)throw Error('Укажите либо список подходов, либо их количество и total_reps.')
+   for(const set of x.sets){
+    if(!set||typeof set!=='object')throw Error(invalid)
+    weight(set,x)
+   }
+  }else{
+   weight(x)
+   if(!Number.isInteger(x.sets)||x.sets<1||x.sets>100)throw Error('Число подходов должно быть от 1 до 100.')
+   if('total_reps' in x){
+    if('reps' in x)throw Error('Оставьте только одно поле — reps или total_reps.')
+    if(!valid(x.total_reps,true)||number(x.total_reps)<x.sets)throw Error('Сумма повторений должна быть целым числом не меньше числа подходов.')
+    x.reps=x.total_reps
+   }else if(x.sets>1)ambiguous.push(x)
+  }
+ }
+ try{expand(list)}catch{throw Error('Проверьте название, повторы (целое число от 1) и вес (число от 0 или null).')}
+ function finish(totals){
+  let split=false
+  const a=expand(list.map(x=>{
+   if(!('total_reps' in x)&&!(totals&&ambiguous.includes(x)))return x
+   split=true
+   const n=x.sets,t=number(x.reps)
+   return {...x,sets:Array.from({length:n},(_,i)=>({kg:x.kg,done:x.done,reps:Math.floor(t/n)+(i<t%n?1:0)}))}
+  }))
+  const preview=a.map(x=>x.name+' · '+x.sets.length+' подх. · всего '+x.sets.reduce((sum,s)=>sum+s.reps,0)+' повт.').join('\n')
+  const note=(split?'Суммы распределены поровну, остаток добавлен к первым подходам. Это примерная разбивка.\n':'')+(missing?'Без указанного веса — 0 кг.\n':'')+(converted?'Использованы фактические повторы или план. Итоги пропущены.\n':'')
+  if(!confirm('Добавить за '+shift(0).toLocaleDateString('ru')+'?\n'+note+'\n'+preview))return
+  data().push(...a)
+  closeModal()
+  change()
+ }
+ if(!ambiguous.length)return finish(false)
+ $('repChoice')?.remove()
+ const box=document.createElement('div')
+ box.id='repChoice'
+ box.style.cssText='display:grid;gap:8px'
+ box.innerHTML='<h3>Что означает reps?</h3><p style="white-space:pre-line"></p><button class="primary" id="sumReps">Всего за все подходы</button><button class="secondary" id="eachReps">В каждом подходе</button>'
+ box.querySelector('p').textContent=ambiguous.map(x=>x.name+' · '+x.sets+' подх. · reps = '+x.reps).join('\n')
+ $('content').append(box)
+ $('sumReps').disabled=ambiguous.some(x=>number(x.reps)<x.sets)
+ $('sumReps').onclick=()=>finish(true)
+ $('eachReps').onclick=()=>finish(false)
+ document.activeElement?.blur()
+ box.scrollIntoView({block:'nearest'})
 }
 function pasteWorkout(){
  closeModal()
  show('Вставить JSON','<p>Скопируйте код из DeepSeek или ChatGPT. Упражнения добавятся за '+shift(0).toLocaleDateString('ru')+'.</p><textarea id="jsonText" aria-label="Текст JSON" rows="7" style="max-height:32dvh" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Вставьте сюда JSON"></textarea><p id="issue" role="alert" style="color:#a12c12" hidden></p><button class="primary" id="applyJSON" disabled>Загрузить тренировку</button>')
  const field=$('jsonText')
- field.oninput=()=>{$('issue').hidden=true;$('applyJSON').disabled=!field.value.trim()}
+ field.oninput=()=>{$('repChoice')?.remove();$('issue').hidden=true;$('applyJSON').disabled=!field.value.trim()}
  $('applyJSON').onclick=()=>{
   try{importWorkout(field.value)}
   catch(e){$('issue').hidden=false;$('issue').textContent=e.message}
@@ -429,7 +479,16 @@ function pasteWorkout(){
 }
 function files(){
 
- show('Файлы','<p>Упражнения из JSON добавятся к тренировке за '+shift(0).toLocaleDateString('ru')+'.</p><input hidden type="file" id="file" accept=".json"><button class="primary" id="load">Загрузить из файла</button><button class="secondary" id="paste">Вставить JSON</button><button class="secondary" id="export">Скачать тренировку за день</button><a href="./test-workout.json" download="test-workout.json" class="secondary" style="text-align:center;color:inherit;font-weight:650;text-decoration:none;border-radius:12px">Скачать тестовую тренировку</a><button class="secondary" id="example">Скачать пример для ИИ</button><p>Попросите ИИ вернуть JSON по примеру. Скопируйте блок кода и выберите «Вставить JSON».</p>')
+ show('Файлы','<p>Упражнения из JSON добавятся к тренировке за '+shift(0).toLocaleDateString('ru')+'.</p><input hidden type="file" id="file" accept=".json"><button class="primary" id="load">Загрузить из файла</button><button class="secondary" id="paste">Вставить JSON</button><button class="secondary" id="export">Скачать тренировку за день</button><a href="./test-workout.json" download="test-workout.json" class="secondary" style="text-align:center;color:inherit;font-weight:650;text-decoration:none;border-radius:12px">Скачать тестовую тренировку</a><button class="secondary" id="example">Скачать пример для ИИ</button><button class="secondary" id="promptAI">Скопировать инструкцию для ИИ</button>')
+ $('promptAI').onclick=async e=>{
+  const btn=e.currentTarget
+  try{await navigator.clipboard.writeText(aiPrompt);btn.textContent='Инструкция скопирована'}
+  catch{
+   const field=document.createElement('textarea')
+   field.readOnly=true;field.value=aiPrompt;field.rows=6
+   btn.replaceWith(field);field.select()
+  }
+ }
  $('paste').onclick=pasteWorkout
  $('export').disabled=!data().length
  $('export').onclick=()=>download(data(),day)
