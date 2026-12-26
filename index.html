@@ -36,6 +36,10 @@ svg {width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.85;stro
 .row {justify-content:space-between;gap:10px}
 header {background:#fff;border-bottom:1px solid var(--line);padding-top:env(safe-area-inset-top)}
 header .row {min-height:66px}
+.header-actions {display:flex;align-items:center;gap:8px}
+.youtube {display:grid;place-items:center;flex:none;width:44px;height:44px;border:1px solid var(--line);border-radius:9px}
+.youtube svg {width:25px;height:25px;stroke:none}
+.youtube:hover {background:#f1f2f4;border-color:#a9b0b8}
 .brand {font-size:22px;letter-spacing:-1px;font-weight:850}
 .brand img {margin-right:9px}
 .brand span {color:#db5219}
@@ -241,7 +245,15 @@ input:focus,textarea:focus{outline:2px solid #ca531d;outline-offset:-2px}
     <symbol id="lock" viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 1 1 8 0v3m-4 5v2"/></symbol>
   <symbol id="bar" viewBox="0 0 24 24"><path transform="rotate(-35 12 12)" d="M1 12h22M4 8v8M7 5v14M17 5v14M20 8v8" /></symbol></svg><header><div class="shell row">
     <div class="brand"><svg class="logo" viewBox="0 0 24 24"><use href="#bar"/></svg>ПОДХОД<span>.</span></div>
-    <button id="preferences" class="plain"><svg><use href="#settings"/></svg>Файлы</button>
+    <div class="header-actions">
+      <button id="preferences" class="plain"><svg><use href="#settings"/></svg>Файлы</button>
+      <a class="youtube" href="https://www.youtube.com/@safonov_fit" target="_blank" rel="noopener noreferrer" aria-label="safonov.fit на YouTube (откроется в новой вкладке)">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <rect x="1" y="4" width="22" height="16" rx="5" fill="#D51D20"/>
+          <path d="m10 8.5 6 3.5-6 3.5z" fill="#FFF"/>
+        </svg>
+      </a>
+    </div>
   </div></header>
   <main class="shell">
     <button type="button" id="updateReady" class="primary" hidden>Обновить приложение</button>
@@ -725,7 +737,7 @@ $('clearDay').onclick=()=>{
 }
 render()
 
-const appVersion='1.4.5'
+const appVersion='1.4.6'
 $('appVersion').textContent='· v'+appVersion
 $('updateReady').onclick=()=>location.replace(new URL('./',location.href))
 if('serviceWorker' in navigator&&location.protocol!=='file:'){
