@@ -1,7 +1,7 @@
-const version='1.4.7'
+const version='1.4.8'
 const prefix='podhod-static-'
 const cacheName=prefix+version
-const assets=['./','./icon.png','./site.webmanifest','./test-workout.json']
+const assets=["tools-menu.css","tools-menu.js",'./','./icon.png','./site.webmanifest','./test-workout.json']
 const scope=self.registration.scope
 const offlinePage=new URL('./',scope).href
 const cachedAssets=new Set(assets.map(file=>new URL(file,scope).href))
