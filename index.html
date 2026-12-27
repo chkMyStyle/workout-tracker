@@ -246,7 +246,7 @@ input:focus,textarea:focus{outline:2px solid #ca531d;outline-offset:-2px}
     <symbol id="drop" viewBox="0 0 24 24"><path d="M12 2C10 6 5 10 5 14a7 7 0 0 0 14 0c0-4-5-8-7-12Z"/><path d="M9 14a3 3 0 0 0 3 3"/></symbol>
     <symbol id="tablet" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path d="M5.5 18.5 18.5 5.5"/></symbol>
     <symbol id="lock" viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 1 1 8 0v3m-4 5v2"/></symbol>
-  <symbol id="bar" viewBox="0 0 24 24"><path transform="rotate(-35 12 12)" d="M1 12h22M4 8v8M7 5v14M17 5v14M20 8v8" /></symbol></svg><header><div class="shell row tools-header-row">
+  <symbol id="bar" viewBox="0 0 24 24"><path transform="rotate(-35 12 12)" d="M1 12h22M4 8v8M7 5v14M17 5v14M20 8v8" /></symbol></svg><header><div class="shell row">
     <div class="brand"><svg class="logo" viewBox="0 0 24 24"><use href="#bar"/></svg>ПОДХОД<span>.</span></div>
     <div class="tools-header-actions">
       <div class="tools-nav" role="navigation" aria-label="Другие инструменты">
@@ -271,6 +271,7 @@ input:focus,textarea:focus{outline:2px solid #ca531d;outline-offset:-2px}
       </div>
     </div>
   </div></header>
+  <div class="shell tools-mobile-slot"></div>
   <main class="shell">
     <button type="button" id="updateReady" class="primary" hidden>Обновить приложение</button>
     <div id="error" role="alert" hidden></div>
@@ -753,7 +754,7 @@ $('clearDay').onclick=()=>{
 }
 render()
 
-const appVersion='1.4.8'
+const appVersion='1.4.9'
 $('appVersion').textContent='· v'+appVersion
 $('updateReady').onclick=()=>location.replace(new URL('./',location.href))
 if('serviceWorker' in navigator&&location.protocol!=='file:'){
